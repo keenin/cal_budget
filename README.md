@@ -29,6 +29,8 @@ After that, launch Cal Budget from the home screen icon. In Settings, **Keep dat
 
 In Settings, **Export backup** downloads a JSON file of the bills, housing, pay schedules, cards, and appearance stored on this device. **Import backup** reads that file and, after you confirm, replaces the data on this device. Nothing is synced, so the file is how a budget moves to another browser or phone. Keep a copy before you clear site data.
 
+**Auto-backup on settings change** is off until you turn it on. After that, each settings change saves the same JSON backup. Desktop Chrome or Edge can overwrite one chosen file. Other browsers download `auto_backup_YYYY-MM-DD.json`, so those copies stay separate from a manual export.
+
 ## Local development
 
 Node.js 22 or newer. There are no packages to install.

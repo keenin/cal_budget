@@ -1,3 +1,10 @@
+import {
+  AUTO_BACKUP_SUGGESTED_NAME,
+  autoBackupDownloadName,
+  canUseFilePicker,
+  deliverAutoBackup,
+  shouldAutoBackup,
+} from './auto-backup.js';
 import { parseBackup, serializeBackup, summaryText } from './backup.js';
 import {
   applyStatementBalance,
@@ -18,11 +25,14 @@ import {
   shouldShowStorageNotice,
 } from './storage-notice.js';
 import {
+  clearAutoBackupHandle,
   clearBudget,
   deleteCard,
   deleteEvent,
   loadAll,
   replaceBudget,
+  saveAutoBackup,
+  saveAutoBackupHandle,
   saveCard,
   saveEvent,
   saveTheme,
@@ -54,6 +64,10 @@ const state = {
   pendingImport: null,
   persisted: false,
   storageNotice: false,
+  autoBackup: false,
+  autoBackupHandle: null,
+  autoBackupFileName: '',
+  canPickBackupFile: canUseFilePicker(window),
   revision: 0,
   saving: false,
 };
@@ -145,6 +159,10 @@ async function boot() {
     state.events = data.events;
     state.cards = data.cards;
     state.theme = data.theme || 'SYSTEM';
+    state.autoBackup = data.autoBackup === true;
+    state.autoBackupHandle = data.autoBackupHandle || null;
+    state.autoBackupFileName = data.autoBackupFileName || '';
+    state.canPickBackupFile = canUseFilePicker(window);
     state.textSize = readTextSize();
     applyTextSize(state.textSize);
     mirrorTheme(state.theme);
@@ -171,14 +189,18 @@ function paint() {
     bar.innerHTML = barHtml(state);
     keys.bar = barKey;
   }
-  const settingsExtra = state.route.name === 'settings' ? `:${state.theme}:${state.persisted}:${state.textSize}` : '';
+  const settingsExtra = state.route.name === 'settings'
+    ? `:${state.theme}:${state.persisted}:${state.textSize}:${state.autoBackup}:${state.autoBackupFileName}:${state.canPickBackupFile}`
+    : '';
   const editing = state.route.name === 'edit-event' || state.route.name === 'edit-card';
   const viewKey = `${routeKey}:${editing ? 'form' : state.revision}:${state.ready}:${state.failed}${settingsExtra}`;
   const viewChanged = keys.view !== viewKey;
   if (viewChanged) {
+    const keepScroll = state.route.name === 'settings' && keys.view.startsWith(`${routeKey}:`);
+    const y = window.scrollY;
     view.innerHTML = viewHtml(state);
     keys.view = viewKey;
-    window.scrollTo(0, 0);
+    window.scrollTo(0, keepScroll ? y : 0);
   }
   syncLive();
   const menuKey = `${state.menuOpen}:${routeKey}`;
@@ -280,6 +302,10 @@ function onClick(event) {
     exportBackup();
   } else if (action === 'import') {
     importFile.click();
+  } else if (action === 'choose-backup-file') {
+    chooseBackupFile();
+  } else if (action === 'clear-backup-file') {
+    clearBackupFile();
   } else if (action === 'persist') {
     askPersist();
   } else if (action === 'dismiss-storage-notice') {
@@ -329,7 +355,12 @@ function onInput(event) {
 
 function onChange(event) {
   const input = event.target;
-  if (!(input instanceof HTMLInputElement) || input.name !== 'ongoing') return;
+  if (!(input instanceof HTMLInputElement)) return;
+  if (input.name === 'autoBackup') {
+    setAutoBackup(input.checked);
+    return;
+  }
+  if (input.name !== 'ongoing') return;
   const panel = input.form?.querySelector('[data-panel="end"]');
   if (panel) panel.hidden = input.checked;
 }
@@ -559,32 +590,112 @@ async function clearCardPayment(id) {
 }
 
 async function setTheme(theme) {
+  if (state.theme === theme) return;
   state.theme = theme;
   mirrorTheme(theme);
   paint();
+  const backup = runAutoBackup();
   try {
     await saveTheme(theme);
   } catch {
     toast('Couldn’t save the appearance setting.');
   }
+  await backup;
 }
 
-function exportBackup() {
-  const json = serializeBackup({
+function currentBackupJson() {
+  return serializeBackup({
     events: state.events,
     cards: state.cards,
     theme: state.theme,
   });
+}
+
+function downloadJson(json, filename) {
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `calbudget-backup-${state.today}.json`;
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportBackup() {
+  downloadJson(currentBackupJson(), `calbudget-backup-${state.today}.json`);
   toast('Backup downloaded.');
+}
+
+function runAutoBackup({ turningOff = false } = {}) {
+  if (!shouldAutoBackup({ enabled: state.autoBackup, turningOff })) return Promise.resolve();
+  const json = currentBackupJson();
+  if (!state.autoBackupHandle) {
+    downloadJson(json, autoBackupDownloadName(state.today));
+    toast('Backup downloaded.');
+    return Promise.resolve();
+  }
+  return deliverAutoBackup({
+    json,
+    today: state.today,
+    handle: state.autoBackupHandle,
+    download: downloadJson,
+  }).then((result) => {
+    toast(result.method === 'file' ? 'Backup saved.' : 'Backup downloaded.');
+  }).catch(() => {
+    toast('Couldn’t save the automatic backup.');
+  });
+}
+
+async function setAutoBackup(enabled) {
+  const turningOff = state.autoBackup && !enabled;
+  state.autoBackup = enabled === true;
+  paint();
+  const backup = runAutoBackup({ turningOff });
+  try {
+    await saveAutoBackup(state.autoBackup);
+  } catch {
+    toast('Couldn’t save the auto-backup setting.');
+  }
+  await backup;
+}
+
+async function chooseBackupFile() {
+  if (!canUseFilePicker(window)) return;
+  let handle;
+  try {
+    handle = await window.showSaveFilePicker({
+      suggestedName: AUTO_BACKUP_SUGGESTED_NAME,
+      types: [{ description: 'JSON backup', accept: { 'application/json': ['.json'] } }],
+    });
+  } catch (error) {
+    if (error?.name === 'AbortError') return;
+    toast('Couldn’t choose a backup file.');
+    return;
+  }
+  state.autoBackupHandle = handle;
+  state.autoBackupFileName = handle.name || AUTO_BACKUP_SUGGESTED_NAME;
+  paint();
+  try {
+    await saveAutoBackupHandle(handle, state.autoBackupFileName);
+  } catch {
+    toast('Couldn’t keep the backup file choice.');
+  }
+  await runAutoBackup();
+}
+
+async function clearBackupFile() {
+  state.autoBackupHandle = null;
+  state.autoBackupFileName = '';
+  paint();
+  const backup = runAutoBackup();
+  try {
+    await clearAutoBackupHandle();
+  } catch {
+    toast('Couldn’t clear the backup file.');
+  }
+  await backup;
 }
 
 async function askPersist() {
@@ -671,6 +782,9 @@ async function reload() {
   state.events = data.events;
   state.cards = data.cards;
   if (data.theme) state.theme = data.theme;
+  state.autoBackup = data.autoBackup === true;
+  state.autoBackupHandle = data.autoBackupHandle || null;
+  state.autoBackupFileName = data.autoBackupFileName || '';
   state.revision += 1;
   mirrorTheme(state.theme);
   paint();
@@ -768,6 +882,7 @@ function applyTextSize(size) {
 }
 
 function setTextSize(size) {
+  if ((state.textSize || 'default') === (size || 'default')) return;
   const next = applyTextSize(size);
   try {
     if (next === 'default') localStorage.removeItem('calbudget-text-size');
@@ -776,6 +891,7 @@ function setTextSize(size) {
     /* The choice still applies for this visit. */
   }
   paint();
+  runAutoBackup();
 }
 
 function mirrorTheme(theme) {

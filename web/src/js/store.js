@@ -4,6 +4,9 @@
  * Schema version history:
  *   1 — events, cards, and meta. Events store paidThroughEpochDay and autoPay.
  *       Cards store paidTowardCents and autoPay.
+ *       meta also holds theme, autoBackup, autoBackupHandle, and
+ *       autoBackupFileName. Missing keys keep their defaults, so an upgrade
+ *       does not rewrite or drop existing rows.
  *
  * Later versions must add stores, indexes, or fields inside upgradeSchema.
  * This file never deletes the database, so an update cannot wipe existing rows.
@@ -48,15 +51,23 @@ export function upgradeSchema(db, oldVersion) {
 
 export async function loadAll() {
   const db = await openDatabase();
-  const [events, cards, themeRow] = await Promise.all([
+  const [events, cards, themeRow, autoBackupRow, handleRow, fileNameRow] = await Promise.all([
     getAll(db, 'events'),
     getAll(db, 'cards'),
     getKey(db, 'meta', 'theme'),
+    getKey(db, 'meta', 'autoBackup'),
+    getKey(db, 'meta', 'autoBackupHandle'),
+    getKey(db, 'meta', 'autoBackupFileName'),
   ]);
   events.sort((a, b) => a.id - b.id);
   cards.sort((a, b) => a.id - b.id);
   const theme = themeRow && typeof themeRow.value === 'string' ? themeRow.value : 'SYSTEM';
-  return { events, cards, theme };
+  const autoBackup = autoBackupRow?.value === true;
+  const autoBackupHandle = handleRow?.value ?? null;
+  const autoBackupFileName = typeof fileNameRow?.value === 'string'
+    ? fileNameRow.value
+    : (typeof autoBackupHandle?.name === 'string' ? autoBackupHandle.name : '');
+  return { events, cards, theme, autoBackup, autoBackupHandle, autoBackupFileName };
 }
 
 export async function saveEvent(event) {
@@ -83,6 +94,26 @@ export async function deleteCard(id) {
 export async function saveTheme(theme) {
   const db = await openDatabase();
   await putRecord(db, 'meta', { key: 'theme', value: theme });
+}
+
+export async function saveAutoBackup(enabled) {
+  const db = await openDatabase();
+  await putRecord(db, 'meta', { key: 'autoBackup', value: enabled === true });
+}
+
+export async function saveAutoBackupHandle(handle, fileName) {
+  const db = await openDatabase();
+  await putRecord(db, 'meta', { key: 'autoBackupHandle', value: handle });
+  await putRecord(db, 'meta', {
+    key: 'autoBackupFileName',
+    value: typeof fileName === 'string' && fileName ? fileName : (handle?.name || ''),
+  });
+}
+
+export async function clearAutoBackupHandle() {
+  const db = await openDatabase();
+  await deleteRecord(db, 'meta', 'autoBackupHandle');
+  await deleteRecord(db, 'meta', 'autoBackupFileName');
 }
 
 /** Deletes bills, cards, housing, and pay schedules. Theme stays. */
