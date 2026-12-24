@@ -23,7 +23,7 @@ test('the http CSP matches the meta policy and denies framing', () => {
   assert.match(headers, /^ {2}Strict-Transport-Security: max-age=86400$/m);
   assert.doesNotMatch(headers, /includeSubDomains|preload/);
   assert.match(headers, /^ {2}Permissions-Policy: camera=\(\), microphone=\(\), geolocation=\(\)$/m);
-  assert.match(ui, /Web version 1\.1\.2/);
+  assert.match(ui, /Web version 1\.2\.0/);
 });
 
 test('the service worker cache rule is last and is only no-cache', () => {

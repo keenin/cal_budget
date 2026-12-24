@@ -435,12 +435,28 @@ function settingsHtml(state) {
     <h2 class="section-title">Data</h2>
     <button type="button" class="btn-secondary" data-action="export">Export backup</button>
     <button type="button" class="btn-secondary" data-action="import">Import backup</button>
+    ${autoBackupHtml(state)}
     <button type="button" class="btn-secondary" data-action="persist">Keep data on this device</button>
     <p class="storage-status">${esc(storageStatusLabel(state.persisted))}</p>
     <p>${esc(persisted)}</p>
     <button type="button" class="btn-secondary" data-action="erase">Erase all data</button>
-    <p class="fine">Web version 1.1.2</p>
+    <p class="fine">Web version 1.2.0</p>
   </div>`;
+}
+
+function autoBackupHtml(state) {
+  const on = state.autoBackup === true;
+  const note = 'When this is on, Cal Budget saves a backup each time you change a setting. Standard browser downloads then create more than one file in Downloads.';
+  const toggle = `<label class="switch"><span class="switch-copy"><strong>Auto-backup on settings change</strong><span>${esc(note)}</span></span><span class="switch-control"><input type="checkbox" name="autoBackup" ${on ? 'checked' : ''}><span class="track"></span></span></label>`;
+  if (!state.canPickBackupFile) return toggle;
+  const fileName = typeof state.autoBackupFileName === 'string' ? state.autoBackupFileName : '';
+  const chosen = fileName
+    ? `<p class="backup-file-name">Backup file: ${esc(fileName)}</p>
+    <button type="button" class="btn-text" data-action="clear-backup-file">Clear backup file</button>`
+    : '';
+  return `${toggle}
+    <button type="button" class="btn-secondary" data-action="choose-backup-file">Choose backup file</button>
+    ${chosen}`;
 }
 
 function statementHtml(state, prompt, total) {

@@ -581,6 +581,13 @@ html.storage-notice-open .home {
 
 .settings .storage-status { color: var(--ink); font-weight: 650; }
 
+.settings .switch { align-items: flex-start; }
+
+.settings .backup-file-name {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
 .settings h3.group-label { margin: 0; }
 
 .settings ul {

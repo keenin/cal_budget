@@ -148,7 +148,8 @@ test('settings names the persistence status and the banner explains Brave', () =
 
 test('service worker precaches the notice module under a new cache name', () => {
   const sw = readFileSync(new URL('../src/sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /calbudget-v9/);
-  assert.doesNotMatch(sw, /calbudget-v8/);
+  assert.match(sw, /calbudget-v10/);
+  assert.doesNotMatch(sw, /calbudget-v9/);
   assert.match(sw, /\/js\/storage-notice\.js/);
+  assert.match(sw, /\/js\/auto-backup\.js/);
 });

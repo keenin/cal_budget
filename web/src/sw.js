@@ -1,4 +1,4 @@
-const CACHE = 'calbudget-v9';
+const CACHE = 'calbudget-v10';
 
 const ASSETS = [
   '/',
@@ -10,6 +10,7 @@ const ASSETS = [
   '/js/schedule.js',
   '/js/calculator.js',
   '/js/backup.js',
+  '/js/auto-backup.js',
   '/js/store.js',
   '/js/router.js',
   '/js/ui.js',
